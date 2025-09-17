@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>Natural Language to SparkSQL - Debug Version</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: #2c3e50;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+        
+        .header p {
+            opacity: 0.8;
+            font-size: 14px;
+        }
+        
+        .main {
+            padding: 30px;
+        }
+        
+        .input-section {
+            margin-bottom: 30px;
+        }
+        
+        .input-section label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        
+        .question-input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e1e8ed;
+            border-radius: 8px;
+            font-size: 16px;
+            resize: vertical;
+            min-height: 80px;
+            transition: border-color 0.3s;
+        }
+        
+        .question-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .generate-btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background 0.3s;
+            margin-top: 10px;
+        }
+        
+        .generate-btn:hover:not(:disabled) {
+            background: #5a6fd8;
+        }
+        
+        .generate-btn:disabled {
+            background: #bdc3c7;
+            cursor: not-allowed;
+        }
+        
+        .output-section {
+            display: none;
+            margin-top: 30px;
+            padding-top: 30px;
+            border-top: 1px solid #e1e8ed;
+        }
+        
+        .sql-output {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e1e8ed;
+            border-radius: 8px;
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 14px;
+            background: #f8f9fa;
+            min-height: 120px;
+            resize: vertical;
+        }
+        
+        .validation-controls {
+            margin-top: 15px;
+            text-align: center;
+        }
+        
+        .validation-controls p {
+            margin-bottom: 15px;
+            color: #2c3e50;
+            font-weight: 500;
+        }
+        
+        .validation-btn {
+            margin: 0 10px;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .correct-btn {
+            background: #27ae60;
+            color: white;
+        }
+        
+        .correct-btn:hover {
+            background: #229954;
+        }
+        
+        .incorrect-btn {
+            background: #e74c3c;
+            color: white;
+        }
+        
+        .incorrect-btn:hover {
+            background: #c0392b;
+        }
+        
+        .clarification-panel {
+            display: none;
+            margin-top: 20px;
+            padding: 20px;
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 8px;
+        }
+        
+        .clarification-text {
+            margin-bottom: 15px;
+            color: #856404;
+        }
+        
+        .clarification-input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ffeaa7;
+            border-radius: 6px;
+            margin-bottom: 10px;
+        }
+        
+        .clarify-btn {
+            background: #f39c12;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        
+        .loading {
+            text-align: center;
+            color: #667eea;
+            margin: 20px 0;
+        }
+        
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 12px;
+            border-radius: 6px;
+            margin: 10px 0;
+        }
+        
+        .success {
+            background: #d4edda;
+            color: #155724;
+            padding: 12px;
+            border-radius: 6px;
+            margin: 10px 0;
+        }
+        
+        .confidence-score {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Natural Language to SparkSQL</h1>
+            <p>Ask questions about customer behavior and event trends</p>
+        </div>
+        
+        <div class="main">
+            <form novalidate>
+            <div class="input-section">
+                <label for="question-input">Ask your question:</label>
+                <textarea 
+                    id="question-input" 
+                    class="question-input" 
+                    placeholder="e.g., How many customers do we have? or Show me agent performance by team"
+                    novalidate
+                    spellcheck="false"
+                ></textarea>
+                <button id="generate-btn" class="generate-btn" type="button">Generate SQL</button>
+                <button id="test-btn" class="generate-btn" type="button" style="background: #f39c12; margin-left: 10px;">Test Validation</button>
+            </div>
+            </form>
+            
+            <div id="output-section" class="output-section">
+                <label for="sql-output">Generated SQL Query:</label>
+                <textarea id="sql-output" class="sql-output" readonly></textarea>
+                
+                <div class="confidence-score">
+                    <span id="confidence-text"></span>
+                </div>
+                
+                <div class="validation-controls">
+                    <p>Is this SQL query correct?</p>
+                    <button id="correct-btn" class="validation-btn correct-btn">✓ Correct (Y)</button>
+                    <button id="incorrect-btn" class="validation-btn incorrect-btn">✗ Incorrect (N)</button>
+                </div>
+            </div>
+            
+            <div id="clarification-panel" class="clarification-panel">
+                <div id="clarification-text" class="clarification-text"></div>
+                <input id="clarification-input" class="clarification-input" type="text" placeholder="Please provide more details...">
+                <button id="clarify-btn" class="clarify-btn">Submit Clarification</button>
+            </div>
+            
+            <div id="loading" class="loading" style="display: none;">
+                Generating SQL query...
+            </div>
+            
+            <div id="messages"></div>
+        </div>
+    </div>
+
+    <script>
+        class QueryInterface {
+            constructor() {
+                this.currentQueryId = null;
+                this.initializeEventListeners();
+            }
+            
+            initializeEventListeners() {
+                document.getElementById('generate-btn').addEventListener('click', (e) => {
+                    e.preventDefault();
+                    this.generateQuery();
+                });
+                document.getElementById('test-btn').addEventListener('click', (e) => {
+                    e.preventDefault();
+                    this.testValidation();
+                });
+                document.getElementById('correct-btn').addEventListener('click', () => this.submitFeedback('Y'));
+                document.getElementById('incorrect-btn').addEventListener('click', () => this.submitFeedback('N'));
+                document.getElementById('clarify-btn').addEventListener('click', () => this.handleClarification());
+                
+                // Prevent form submission
+                const form = document.querySelector('form');
+                if (form) {
+                    form.addEventListener('submit', (e) => {
+                        e.preventDefault();
+                        this.generateQuery();
+                    });
+                }
+                
+                // Enter key in question input
+                document.getElementById('question-input').addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && e.ctrlKey) {
+                        e.preventDefault();
+                        this.generateQuery();
+                    }
+                });
+            }
+            
+            async generateQuery() {
+                const question = document.getElementById('question-input').value.trim();
+                console.log('Debug: Question value:', question);
+                console.log('Debug: Question length:', question.length);
+                
+                if (!question) {
+                    this.showMessage('Please enter a question.', 'error');
+                    return;
+                }
+                
+                // Basic client-side validation
+                if (question.length > 1000) {
+                    this.showMessage('Question is too long. Please keep it under 1000 characters.', 'error');
+                    return;
+                }
+                
+                this.showLoading(true);
+                this.hideOutput();
+                this.hideClarification();
+                
+                const requestData = {
+                    question: question,
+                    session_id: this.getSessionId()
+                };
+                
+                console.log('Debug: Request data:', requestData);
+                
+                try {
+                    const response = await fetch('/api/query', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(requestData)
+                    });
+                    
+                    console.log('Debug: Response status:', response.status);
+                    console.log('Debug: Response ok:', response.ok);
+                    
+                    const data = await response.json();
+                    console.log('Debug: Response data:', data);
+                    
+                    if (!response.ok) {
+                        // Handle different types of errors
+                        let errorMessage = 'Failed to generate query';
+                        if (data.detail) {
+                            if (Array.isArray(data.detail)) {
+                                // Pydantic validation errors
+                                errorMessage = data.detail.map(err => err.msg || err.message || 'Validation error').join(', ');
+                            } else {
+                                errorMessage = data.detail;
+                            }
+                        }
+                        console.error('Debug: API Error:', errorMessage);
+                        throw new Error(errorMessage);
+                    }
+                    
+                    this.handleQueryResponse(data);
+                    
+                } catch (error) {
+                    console.error('Debug: Catch block error:', error);
+                    console.error('Debug: Error type:', typeof error);
+                    console.error('Debug: Error message:', error.message);
+                    this.showMessage(`Error: ${error.message}`, 'error');
+                } finally {
+                    this.showLoading(false);
+                }
+            }
+            
+            async testValidation() {
+                const question = document.getElementById('question-input').value.trim();
+                console.log('Test: Question value:', question);
+                
+                if (!question) {
+                    this.showMessage('Please enter a question to test.', 'error');
+                    return;
+                }
+                
+                const requestData = {
+                    question: question,
+                    session_id: this.getSessionId()
+                };
+                
+                console.log('Test: Request data:', requestData);
+                
+                try {
+                    const response = await fetch('/api/test-validation', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(requestData)
+                    });
+                    
+                    const data = await response.json();
+                    console.log('Test: Response data:', data);
+                    
+                    if (data.status === 'success') {
+                        this.showMessage(`✅ Validation Test Passed! Question: "${data.received_question}" (${data.question_length} chars)`, 'success');
+                    } else {
+                        this.showMessage(`❌ Validation Test Failed: ${data.error}`, 'error');
+                    }
+                    
+                } catch (error) {
+                    console.error('Test: Error:', error);
+                    this.showMessage(`❌ Test Error: ${error.message}`, 'error');
+                }
+            }
+            
+            handleQueryResponse(data) {
+                this.currentQueryId = data.query_id;
+                
+                if (data.clarification_needed) {
+                    this.showClarification(data.clarification_questions);
+                } else {
+                    this.showOutput(data);
+                }
+            }
+            
+            showOutput(data) {
+                document.getElementById('sql-output').value = data.sql_query || 'No SQL generated';
+                document.getElementById('confidence-text').textContent = 
+                    `Confidence: ${(data.confidence * 100).toFixed(1)}%`;
+                document.getElementById('output-section').style.display = 'block';
+                
+                if (data.explanation) {
+                    this.showMessage(data.explanation, 'success');
+                }
+            }
+            
+            showClarification(questions) {
+                const questionsText = questions.join(' ');
+                document.getElementById('clarification-text').textContent = questionsText;
+                document.getElementById('clarification-panel').style.display = 'block';
+            }
+            
+            async handleClarification() {
+                const clarificationAnswer = document.getElementById('clarification-input').value.trim();
+                if (!clarificationAnswer) {
+                    this.showMessage('Please provide clarification.', 'error');
+                    return;
+                }
+                
+                const originalQuestion = document.getElementById('question-input').value;
+                
+                this.showLoading(true);
+                this.hideClarification();
+                
+                try {
+                    const response = await fetch('/api/clarify', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            query_id: this.currentQueryId,
+                            original_question: originalQuestion,
+                            clarification_answer: clarificationAnswer,
+                            session_id: this.getSessionId()
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (!response.ok) {
+                        throw new Error(data.detail || 'Failed to handle clarification');
+                    }
+                    
+                    this.handleQueryResponse(data);
+                    
+                } catch (error) {
+                    this.showMessage(`Error: ${error.message}`, 'error');
+                } finally {
+                    this.showLoading(false);
+                }
+            }
+            
+            async submitFeedback(validation) {
+                if (!this.currentQueryId) {
+                    this.showMessage('No query to provide feedback for.', 'error');
+                    return;
+                }
+                
+                try {
+                    const response = await fetch('/api/feedback', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            query_id: this.currentQueryId,
+                            validation: validation
+                        })
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (!response.ok) {
+                        throw new Error(data.detail || 'Failed to submit feedback');
+                    }
+                    
+                    const message = validation === 'Y' ? 
+                        'Thank you! Your feedback helps improve the system.' :
+                        'Thank you for the feedback. We\'ll work on improving this type of query.';
+                    
+                    this.showMessage(message, 'success');
+                    this.resetInterface();
+                    
+                } catch (error) {
+                    this.showMessage(`Error: ${error.message}`, 'error');
+                }
+            }
+            
+            resetInterface() {
+                document.getElementById('question-input').value = '';
+                this.hideOutput();
+                this.hideClarification();
+                this.currentQueryId = null;
+            }
+            
+            showLoading(show) {
+                document.getElementById('loading').style.display = show ? 'block' : 'none';
+                document.getElementById('generate-btn').disabled = show;
+            }
+            
+            hideOutput() {
+                document.getElementById('output-section').style.display = 'none';
+            }
+            
+            hideClarification() {
+                document.getElementById('clarification-panel').style.display = 'none';
+                document.getElementById('clarification-input').value = '';
+            }
+            
+            showMessage(message, type) {
+                const messagesDiv = document.getElementById('messages');
+                const messageDiv = document.createElement('div');
+                messageDiv.className = type;
+                messageDiv.textContent = message;
+                
+                messagesDiv.innerHTML = '';
+                messagesDiv.appendChild(messageDiv);
+                
+                // Auto-hide after 5 seconds
+                setTimeout(() => {
+                    if (messageDiv.parentNode) {
+                        messageDiv.remove();
+                    }
+                }, 5000);
+            }
+            
+            getSessionId() {
+                let sessionId = localStorage.getItem('sessionId');
+                if (!sessionId) {
+                    sessionId = 'session-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9);
+                    localStorage.setItem('sessionId', sessionId);
+                }
+                return sessionId;
+            }
+        }
+        
+        // Initialize the interface when the page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new QueryInterface();
+        });
+    </script>
+</body>
+</html>
